@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>지구 3D 모델</title>
+  <style>
+    body { max-width: 700px; margin: 24px auto; padding: 0 16px; background: #f4f6fa; color: #162033; font-family: system-ui, sans-serif; }
+    h1 { font-size: 24px; margin-bottom: 12px; }
+    canvas { display: block; width: 100%; height: auto; background: #070e1d; border-radius: 8px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; margin-bottom: 16px; }
+    label { display: grid; gap: 4px; font-size: 14px; }
+    input[type="range"] { width: 138px; }
+    button { padding: 7px 10px; font: inherit; }
+    p { font-size: 14px; }
+  </style>
+  <script id="vertex-shader" type="x-shader/x-vertex">
+    attribute vec3 position;
+    attribute float elevation;
+    attribute vec2 texCoord;
+    uniform float angle;
+    uniform float relief;
+    varying vec3 normal;
+    varying vec2 uv;
+
+    void main() {
+      // Y축 회전: x, z만 바꾸고 위도에 해당하는 y는 그대로 둔다.
+      float c = cos(angle);
+      float s = sin(angle);
+      vec3 turned = vec3(c * position.x + s * position.z, position.y,
+                         -s * position.x + c * position.z);
+      // 북쪽이 조금 더 잘 보이도록 시점을 약 15도 기울인다.
+      normal = vec3(turned.x, 0.966 * turned.y - 0.259 * turned.z,
+                      0.259 * turned.y + 0.966 * turned.z);
+      // 해수면 위의 고도만 반지름을 늘린다. 1은 지구 반지름에 해당한다.
+      float radius = 1.0 + max(elevation, 0.0) / 6371000.0 * relief;
+      vec3 p = normal * radius;
+      gl_Position = vec4(0.85 * p.x, 0.85 * p.y, -0.5 * p.z, 1.0);
+      uv = texCoord;
+    }
+  </script>
+  <script id="fragment-shader" type="x-shader/x-fragment">
+    precision mediump float;
+    uniform sampler2D surface;
+    uniform vec3 lightDirection;
+    varying vec3 normal;
+    varying vec2 uv;
+
+    void main() {
+      // 광원 쪽은 밝아지고 반대편에는 주변광만 남는다.
+      float diffuse = max(dot(normalize(normal), normalize(lightDirection)), 0.0);
+      float brightness = 0.20 + 0.80 * diffuse;
+      vec3 color = texture2D(surface, uv).rgb;
+      gl_FragColor = vec4(color * brightness, 1.0);
+    }
+  </script>
+  <script src="elevation-data.js" defer></script>
+  <script src="earth.js" defer></script>
+</head>
+<body>
+  <h1>지구 3D 모델</h1>
+  <div class="controls">
+    <button id="spin" type="button">회전 시작</button>
+    <label for="longitude">중심 경도 <output id="longitude-value">100°</output>
+      <input id="longitude" type="range" min="-180" max="180" value="100">
+    </label>
+    <label for="light">광원 방향 <output id="light-value">−40°</output>
+      <input id="light" type="range" min="-100" max="100" value="-40">
+    </label>
+    <label for="relief">고도 과장 <output id="relief-value">60배</output>
+      <input id="relief" type="range" min="0" max="100" value="60">
+    </label>
+  </div>
+  <canvas id="earth" width="720" height="720" role="img" aria-label="위도와 경도별 고도로 지형을 표현한 지구 모형"></canvas>
+  <p>육지는 고도에 따라 녹색·갈색·흰색으로, 바다는 수심에 따라 파란색으로 표시합니다.</p>
+  <p>고도 자료 <a href="https://www.ncei.noaa.gov/products/etopo-global-relief-model">NOAA NCEI ETOPO 2022</a></p>
+</body>
+</html>
